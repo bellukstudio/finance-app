@@ -60,6 +60,10 @@ export function DashboardInteractions(props: Props) {
   const incomeTx = props.transactions.filter((t) => t.type === "income");
   const expenseTx = props.transactions.filter((t) => t.type === "expense");
   const transferTx = props.transactions.filter((t) => t.type === "transfer");
+  const walletExpenses = props.wallets.map((wallet) => {
+    const items = expenseTx.filter((t) => t.wallet_id === wallet.wallet_id);
+    return { ...wallet, items, expense: sum(items) };
+  });
 
   const tile = (key: string, label: string, amount: number, color: string, icon: Parameters<typeof Icon>[0]["n"], subtitle: string, d: Omit<Detail, "key">) => (
     <button type="button" key={key} className="sc" style={{ ["--c" as string]: color }} aria-expanded={detail?.key === key} onClick={() => choose({ key, ...d })}>
@@ -129,8 +133,21 @@ export function DashboardInteractions(props: Props) {
       <div className="card"><div className="between" style={{ marginBottom: 10 }}><h2 style={{ margin: 0 }}>Transaksi Terbaru</h2><Link href="/transaksi" className="btn ghost sm" style={{ padding: ".25rem .7rem" }}>Lihat semua</Link></div>
         {!props.recent.length ? <p className="muted">Belum ada transaksi.</p> : <div className="dg">{props.recent.map((t) => <TxRow key={t.id} t={t} maps={maps} />)}</div>}
       </div>
-      <div className="card"><div className="between" style={{ marginBottom: 6 }}><h2 style={{ margin: 0 }}>Saldo per Wallet</h2><small className="muted mono">{rupiah(props.totalBalance)}</small></div>
-        {!props.wallets.length ? <p className="muted">Belum ada dompet.</p> : props.wallets.map((w) => { const v = Number(w.balance); return <div key={w.wallet_id} className="wrow"><span>{w.name}</span><span className="t"><i style={{ width: `${Math.max(v > 0 ? 1.5 : 0, (Math.max(v, 0) / maxBal) * 100)}%` }} /></span><b className={v < 0 ? "neg" : ""}>{rupiah(v)}</b></div>; })}
+      <div className="card"><div className="between" style={{ marginBottom: 6 }}><h2 style={{ margin: 0 }}>Pengeluaran per Dompet</h2><small className="muted mono">Saldo total {rupiah(props.totalBalance)}</small></div>
+        <p className="muted" style={{ fontSize: ".78rem", margin: "0 0 10px" }}>Pengeluaran selama {props.monthLabel}. Pilih dompet untuk melihat rincian transaksinya.</p>
+        {!walletExpenses.length ? <p className="muted">Belum ada dompet.</p> : <div className="wallet-expense-list">
+          {walletExpenses.map((wallet) => {
+            const key = `wallet:${wallet.wallet_id}`;
+            const expanded = detail?.key === key;
+            return <button type="button" key={wallet.wallet_id} className="wallet-expense-btn" aria-expanded={expanded}
+              onClick={() => choose({ key, title: `Pengeluaran ${wallet.name}`, items: wallet.items, total: wallet.expense })}>
+              <span className="wallet-expense-info"><b>{wallet.name}</b><small>Saldo {rupiah(wallet.balance)} · {wallet.items.length} transaksi</small></span>
+              <span className="wallet-expense-value"><small>Pengeluaran</small><b>{rupiah(wallet.expense)}</b></span>
+              <span className="wallet-expense-chevron" aria-hidden="true"><Icon n="right" /></span>
+            </button>;
+          })}
+        </div>}
+        {detail?.key.startsWith("wallet:") && <div className="wallet-expense-detail">{panel(detail, "Tutup detail pengeluaran dompet")}</div>}
       </div>
     </section>
   </main>;
