@@ -87,7 +87,6 @@ export function DashboardInteractions(props: Props) {
 
   const categories = props.categoryTotals;
   const bars = props.series.map((r) => ({ label: String(r.bucket).slice(8), income: Number(r.income), expense: Number(r.expense) }));
-  const maxBal = Math.max(1, ...props.wallets.map((w) => Math.abs(Number(w.balance))));
 
   return <main>
     <div className="ph"><div className="l"><h1>{props.ledger === "personal" ? "Dashboard Pribadi" : "Dashboard"}</h1>
