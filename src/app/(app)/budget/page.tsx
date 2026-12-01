@@ -6,13 +6,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ h
   const { history } = await searchParams;
   const { sb, role, familyId } = await getCtx();
   const today = todayJakarta();
-  const [{ data: bs }, { data: usage }, { data: bw }, { data: bc }, { data: ws }, { data: cats }, { data: allWs }, { data: allCats }] = await Promise.all([
+  const [year, month] = today.slice(0, 7).split("-").map(Number);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  const [{ data: bs }, { data: usage }, { data: bw }, { data: bc }, { data: ws }, { data: cats }, { data: allWs }, { data: allCats }, { data: monthSummary }] = await Promise.all([
     sb.from("budgets").select("id,name,scope,category_id,wallet_id,start_date,end_date,amount").eq("family_id", familyId).is("deleted_at", null).order("start_date", { ascending: false }).order("created_at"),
     sb.from("budget_usage").select("budget_id,used,topup").eq("family_id", familyId), sb.from("budget_wallets").select("budget_id,wallet_id").eq("family_id", familyId), sb.from("budget_categories").select("budget_id,category_id").eq("family_id", familyId),
     sb.from("wallets").select("id,name").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null).order("name"),
     sb.from("categories").select("id,name").eq("family_id", familyId).eq("type", "expense").eq("is_active", true).is("deleted_at", null).order("name"),
     sb.from("wallets").select("id,name").eq("family_id", familyId).is("deleted_at", null),
-    sb.from("categories").select("id,name").eq("family_id", familyId).is("deleted_at", null)]);
+    sb.from("categories").select("id,name").eq("family_id", familyId).is("deleted_at", null),
+    sb.rpc("dashboard_summary", { fid: familyId, d_from: monthStart, d_to: monthEnd })]);
   const cn = new Map((cats ?? []).map((c) => [c.id, c.name])), wn = new Map((ws ?? []).map((w) => [w.id, w.name]));
   const u = new Map((usage ?? []).map((x) => [x.budget_id, x]));
   const group = (rows: Record<string, string>[] | null, key: "wallet_id" | "category_id") => { const m = new Map<string, string[]>(); (rows ?? []).forEach((r) => { const b = r.budget_id, v = r[key]; if (b && v) m.set(b, [...(m.get(b) ?? []), v]); }); return m; };
@@ -41,5 +45,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ h
         && (!b.wallet_ids.length || b.wallet_ids.includes(t.wallet_id)) && (!b.category_ids.length || (!!t.category_id && b.category_ids.includes(t.category_id)));
     for (const b of list) b.tx_ids = txs.filter((t) => hit(b, t)).map((t) => t.id);
   }
-  return <BudgetManager budgets={list} transactions={txs} walletNames={allWs ?? []} catNames={allCats ?? []} wallets={ws ?? []} cats={cats ?? []} canEdit={canManage(role)} history={!!history} today={today} />;
+  const summary = (monthSummary ?? {}) as Record<string, number>;
+  const monthBudgets = (bs ?? []).filter((b) => b.start_date <= monthEnd && b.end_date >= monthStart);
+  const budgetTotal = monthBudgets.reduce((total, b) => total + Number(b.amount), 0);
+  return <BudgetManager budgets={list} transactions={txs} walletNames={allWs ?? []} catNames={allCats ?? []} wallets={ws ?? []} cats={cats ?? []} canEdit={canManage(role)} history={!!history} today={today}
+    monthlySummary={{ income: Number(summary.income ?? 0), budget: budgetTotal, budgetCount: monthBudgets.length, month, year }} />;
 }
