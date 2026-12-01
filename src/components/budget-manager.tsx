@@ -77,7 +77,7 @@ function BudgetTxModal({ b, txs, wn, cn, onClose }: { b: BudgetView; txs: Budget
   );
 }
 
-export function BudgetManager({ budgets, transactions, walletNames, catNames, wallets, cats, canEdit, history, today }: { budgets: BudgetView[]; transactions: BudgetTx[]; walletNames: PickOpt[]; catNames: PickOpt[]; wallets: PickOpt[]; cats: PickOpt[]; canEdit: boolean; history: boolean; today: string }) {
+export function BudgetManager({ budgets, transactions, walletNames, catNames, wallets, cats, canEdit, history, today, monthlySummary }: { budgets: BudgetView[]; transactions: BudgetTx[]; walletNames: PickOpt[]; catNames: PickOpt[]; wallets: PickOpt[]; cats: PickOpt[]; canEdit: boolean; history: boolean; today: string; monthlySummary: { income: number; budget: number; budgetCount: number; month: number; year: number } }) {
   const [modal, setModal] = useState<{ b: BudgetView | null } | null>(null), [open, setOpen] = useState<BudgetView | null>(null), [err, setErr] = useState<string | null>(null);
   const wn = new Map(walletNames.map((w) => [w.id, w.name])), cn = new Map(catNames.map((c) => [c.id, c.name]));
   const txMap = new Map(transactions.map((t) => [t.id, t]));
@@ -88,6 +88,21 @@ export function BudgetManager({ budgets, transactions, walletNames, catNames, wa
       <div className="ph"><div><h1>Budget</h1><small>Monitor pengeluaran</small></div>
         <div className="toolbar"><div className="seg2"><Link href="/budget" aria-current={history ? undefined : "page"}>Aktif</Link><Link href="/budget?history=1" aria-current={history ? "page" : undefined}>Riwayat</Link></div>
           {canEdit && <button type="button" onClick={() => setModal({ b: null })}><Icon n="plus" /> Budget</button>}</div></div>
+      {!history && <section className="budget-month-summary" aria-label="Ringkasan pemasukan dan budget bulan ini">
+        <div className="budget-month-summary-head">
+          <div><h2>Ringkasan Bulan Ini</h2><small className="muted">{MONTHS[monthlySummary.month - 1]} {monthlySummary.year} · Pemasukan dibandingkan dengan seluruh alokasi budget</small></div>
+          <span className="budget-count">{monthlySummary.budgetCount} budget</span>
+        </div>
+        <div className="budget-summary-grid">
+          <div className="budget-summary-item" data-kind="income"><small>Total pemasukan</small><b>{rupiah(monthlySummary.income)}</b></div>
+          <div className="budget-summary-item" data-kind="budget"><small>Total seluruh budget</small><b>{rupiah(monthlySummary.budget)}</b></div>
+          <div className="budget-summary-item" data-kind={monthlySummary.income - monthlySummary.budget >= 0 ? "remaining" : "over"}>
+            <small>{monthlySummary.income - monthlySummary.budget >= 0 ? "Sisa setelah alokasi budget" : "Budget melebihi pemasukan"}</small>
+            <b>{rupiah(monthlySummary.income - monthlySummary.budget)}</b>
+          </div>
+        </div>
+        <p className="budget-summary-note">Sisa dihitung dari pemasukan aktual dikurangi nominal budget yang ditetapkan, bukan dari pengeluaran yang sudah terjadi.</p>
+      </section>}
       {err && <p role="alert">{err}</p>}
       {!budgets.length ? <p className="muted">{history ? "Belum ada riwayat budget." : "Belum ada budget aktif. Buat budget untuk memantau batas pengeluaran per bulan."}</p> : (
         <div className="blist">{budgets.map((b) => {
