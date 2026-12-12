@@ -1,9 +1,9 @@
 import "server-only";
 import { v2 as cloudinary, type UploadApiResponse } from "cloudinary";
 
-/** Semua nota disimpan di folder `receipts/` pada Cloudinary (type "authenticated": tidak bisa dibuka tanpa URL bertanda tangan). */
+/** Semua nota disimpan private di Cloudinary dan hanya diakses melalui signed URL. */
 export const RECEIPT_ROOT = "receipts";
-/** Lampiran baru berawalan `receipts/` (public_id Cloudinary). Lampiran lama (path Supabase Storage) berawalan UUID keluarga. */
+/** Lampiran baru berawalan receipts/; lampiran lama (Supabase Storage) berawalan UUID keluarga. */
 export const isCloudinaryPath = (p: string) => p.startsWith(`${RECEIPT_ROOT}/`);
 
 let ready = false;
@@ -17,10 +17,15 @@ function cl() {
   return cloudinary;
 }
 
-/** Unggah ke `receipts/<family>/<transaksi>/<uuid>`. PDF juga memakai resource_type "image" (Cloudinary memperlakukan PDF sebagai gambar).
- * Kompresi & optimasi otomatis Cloudinary (quality: auto) diterapkan untuk file gambar dan dokumen PDF. */
-export function uploadReceipt(bytes: Uint8Array, familyId: string, txId: string): Promise<UploadApiResponse> {
-  const folder = `${RECEIPT_ROOT}/${familyId}/${txId}`;
+export type ReceiptScope = { kind: "personal" | "family"; id: string };
+
+/**
+ * Catatan pribadi: receipts/personal/<user_id>/<transaksi>/<uuid>
+ * Catatan keluarga: receipts/family/<family_id>/<transaksi>/<uuid>
+ * PDF juga memakai resource_type "image" (Cloudinary memperlakukan PDF sebagai gambar).
+ */
+export function uploadReceipt(bytes: Uint8Array, scope: ReceiptScope, txId: string): Promise<UploadApiResponse> {
+  const folder = `${RECEIPT_ROOT}/${scope.kind}/${scope.id}/${txId}`;
   return new Promise((resolve, reject) => {
     cl().uploader.upload_stream(
       {
@@ -36,7 +41,7 @@ export function uploadReceipt(bytes: Uint8Array, familyId: string, txId: string)
   });
 }
 
-/** URL unduhan bertanda tangan yang kedaluwarsa dalam 60 detik. `attachment` hanya dikirim bila mengunduh (attachment=false tetap dianggap attachment oleh Cloudinary). */
+/** URL unduhan bertanda tangan yang kedaluwarsa dalam 60 detik. */
 export const receiptUrl = (publicId: string, format: string, download: boolean) =>
   cl().utils.private_download_url(publicId, format, { resource_type: "image", type: "authenticated", expires_at: Math.floor(Date.now() / 1000) + 60, ...(download ? { attachment: true } : {}) });
 

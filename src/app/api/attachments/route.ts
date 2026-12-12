@@ -37,6 +37,17 @@ export async function POST(req: NextRequest) {
   // Cek peran di aplikasi (selain RLS): Viewer tidak boleh mengunggah.
   const { data: mem } = await sb.from("family_members").select("role").eq("family_id", tx.family_id).eq("user_id", user.id).is("deleted_at", null).maybeSingle();
   if (!mem || !canWrite(mem.role)) return done(req, "Anda tidak memiliki izin mengunggah nota.");
+
+  // Scope ditentukan dari jenis ledger di database, bukan dari input klien.
+  // Catatan pribadi dipisahkan per user; catatan keluarga dipisahkan per family.
+  const { data: family } = await sb.from("families").select("kind,owner_user_id").eq("id", tx.family_id).maybeSingle();
+  if (!family) return done(req, "Catatan transaksi tidak ditemukan.");
+  if (family.kind === "personal" && family.owner_user_id !== user.id)
+    return done(req, "Anda tidak memiliki izin mengunggah nota.");
+  const receiptScope = family.kind === "personal"
+    ? { kind: "personal" as const, id: user.id }
+    : { kind: "family" as const, id: tx.family_id };
+
   const { count } = await sb.from("attachments").select("id", { count: "exact", head: true }).eq("transaction_id", tx.id).is("deleted_at", null);
   if ((count ?? 0) >= MAX_PER_TX) return done(req, `Maksimal ${MAX_PER_TX} nota per transaksi.`);
   // PDF tidak diproses ulang: tolak yang memuat aksi aktif (JavaScript / Launch / file tertanam).
@@ -46,7 +57,7 @@ export async function POST(req: NextRequest) {
   let uploadMime = mime;
   if (mime.startsWith("image/")) {
     try {
-      let pipeline = sharp(Buffer.from(bytes), { limitInputPixels: 50_000_000, failOn: "error" })
+      const pipeline = sharp(Buffer.from(bytes), { limitInputPixels: 50_000_000, failOn: "error" })
         .rotate()
         .resize({ width: 1920, height: 1920, fit: "inside", withoutEnlargement: true });
       let optBuf: Buffer;
@@ -57,9 +68,7 @@ export async function POST(req: NextRequest) {
       } else {
         optBuf = await pipeline.jpeg({ quality: 82, mozjpeg: true }).toBuffer();
       }
-      if (optBuf.length < bytes.length) {
-        uploadBytes = new Uint8Array(optBuf);
-      }
+      if (optBuf.length < bytes.length) uploadBytes = new Uint8Array(optBuf);
     } catch (err) {
       // Fail closed: gambar yang lolos cek magic bytes tapi tidak bisa didekode sharp kemungkinan rusak/berbahaya.
       log("warn", "attachments.compress", { error: String(err) });
@@ -67,9 +76,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // storage_path menyimpan public_id Cloudinary: receipts/<family>/<transaksi>/<uuid>
+  // storage_path menyimpan public_id: receipts/<personal|family>/<owner_id|family_id>/<transaksi>/<uuid>
   let publicId: string;
-  try { publicId = (await uploadReceipt(uploadBytes, tx.family_id, tx.id)).public_id; }
+  try { publicId = (await uploadReceipt(uploadBytes, receiptScope, tx.id)).public_id; }
   catch (err) { log("error", "attachments.upload", { error: String(err) }); return done(req, "Gagal mengunggah ke penyimpanan nota."); }
   const ins = await sb.from("attachments").insert({ family_id: tx.family_id, transaction_id: tx.id, storage_path: publicId, mime_type: uploadMime, size_bytes: uploadBytes.length, created_by: user.id });
   if (ins.error) { await deleteReceipt(publicId).catch(() => false); return done(req, "Gagal menyimpan metadata."); }
