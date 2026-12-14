@@ -13,6 +13,7 @@ import { showToast } from "@/lib/toast";
 export type BudgetView = { id: string; name: string; amount: number; used: number; topup: number; start: string; end: string; month: number; year: number; wallet_ids: string[]; category_ids: string[]; tx_ids: string[] };
 export type BudgetTx = TxRowData & { budget_id: string | null };
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+function shiftMonth(year: number, month: number, delta: number) { const d = new Date(Date.UTC(year, month - 1 + delta, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; }
 
 function BudgetModal({ initial, wallets, cats, today, onClose }: { initial: BudgetView | null; wallets: PickOpt[]; cats: PickOpt[]; today: string; onClose: () => void }) {
   const [y0, m0] = today.split("-").map(Number);
