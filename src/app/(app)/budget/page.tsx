@@ -7,7 +7,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ h
   const { sb, role, familyId } = await getCtx();
   const today = todayJakarta();
   const selectedMonth = requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : today.slice(0, 7);
-  const [year, month] = selectedMonth.split("-").map(Number);
+  const year = Number(selectedMonth.slice(0, 4));
+  const month = Number(selectedMonth.slice(5, 7));
   const monthStart = `${selectedMonth}-01`;
   const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   const [{ data: bs }, { data: usage }, { data: bw }, { data: bc }, { data: ws }, { data: cats }, { data: allWs }, { data: allCats }, { data: monthSummary }] = await Promise.all([
