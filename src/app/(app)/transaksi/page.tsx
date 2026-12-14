@@ -41,7 +41,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const pg = Math.max(1, Number(sp.page) || 1);
   const today = todayJakarta();
   const selectedMonth = sp.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : today.slice(0, 7);
-  const [monthYear, monthNumber] = selectedMonth.split("-").map(Number);
+  const monthYear = Number(selectedMonth.slice(0, 4));
+  const monthNumber = Number(selectedMonth.slice(5, 7));
   const monthStart = `${selectedMonth}-01`;
   const monthEnd = new Date(Date.UTC(monthYear, monthNumber, 0)).toISOString().slice(0, 10);
   let q = sb.from("transactions").select("id,date,type,amount,description,note,wallet_id,to_wallet_id,category_id,budget_id,created_by", { count: "exact" }).eq("family_id", familyId).is("deleted_at", null)
