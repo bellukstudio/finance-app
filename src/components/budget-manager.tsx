@@ -91,8 +91,8 @@ export function BudgetManager({ budgets, transactions, walletNames, catNames, wa
           {canEdit && <button type="button" onClick={() => setModal({ b: null })}><Icon n="plus" /> Budget</button>}</div></div>
       {!history && <section className="budget-month-summary" aria-label="Ringkasan pemasukan dan budget bulan ini">
         <div className="budget-month-summary-head">
-          <div><h2>Ringkasan Bulan Ini</h2><small className="muted">{MONTHS[monthlySummary.month - 1]} {monthlySummary.year} · Pemasukan dibandingkan dengan seluruh alokasi budget</small></div>
-          <span className="budget-count">{monthlySummary.budgetCount} budget</span>
+          <div><h2>Ringkasan Bulanan</h2><small className="muted">{MONTHS[monthlySummary.month - 1]} {monthlySummary.year} · Pemasukan dibandingkan dengan seluruh alokasi budget</small></div>
+          <div className="toolbar"><Link className="btn ghost" aria-label="Bulan sebelumnya" href={`/budget?month=${shiftMonth(monthlySummary.year, monthlySummary.month, -1)}`}>‹</Link><span className="budget-count">{monthlySummary.budgetCount} budget</span><Link className="btn ghost" aria-label="Bulan berikutnya" href={`/budget?month=${shiftMonth(monthlySummary.year, monthlySummary.month, 1)}`}>›</Link></div>
         </div>
         <div className="budget-summary-grid">
           <div className="budget-summary-item" data-kind="income"><small>Total pemasukan</small><b>{rupiah(monthlySummary.income)}</b></div>
