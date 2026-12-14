@@ -20,12 +20,12 @@ function cl() {
 export type ReceiptScope = { kind: "personal" | "family"; id: string };
 
 /**
- * Catatan pribadi: receipts/personal/<user_id>/<transaksi>/<uuid>
- * Catatan keluarga: receipts/family/<family_id>/<transaksi>/<uuid>
+ * Catatan pribadi: receipts/personal/<user_id>/<tahun>/<transaksi>/<uuid>
+ * Catatan keluarga: receipts/family/<family_id>/<tahun>/<transaksi>/<uuid>
  * PDF juga memakai resource_type "image" (Cloudinary memperlakukan PDF sebagai gambar).
  */
-export function uploadReceipt(bytes: Uint8Array, scope: ReceiptScope, txId: string): Promise<UploadApiResponse> {
-  const folder = `${RECEIPT_ROOT}/${scope.kind}/${scope.id}/${txId}`;
+export function uploadReceipt(bytes: Uint8Array, scope: ReceiptScope, year: string, txId: string): Promise<UploadApiResponse> {
+  const folder = `${RECEIPT_ROOT}/${scope.kind}/${scope.id}/${year}/${txId}`;
   return new Promise((resolve, reject) => {
     cl().uploader.upload_stream(
       {

@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const mime = sniffMime(bytes);
   if (!mime) return done(req, "Tipe file tidak didukung (JPEG, PNG, WebP, PDF).");
-  const { data: tx } = await sb.from("transactions").select("id,family_id").eq("id", tid).maybeSingle();  // RLS: hanya keluarga sendiri
+  const { data: tx } = await sb.from("transactions").select("id,family_id,date").eq("id", tid).maybeSingle();  // RLS: hanya keluarga sendiri
   if (!tx) return done(req, "Transaksi tidak ditemukan.");
   // Cek peran di aplikasi (selain RLS): Viewer tidak boleh mengunggah.
   const { data: mem } = await sb.from("family_members").select("role").eq("family_id", tx.family_id).eq("user_id", user.id).is("deleted_at", null).maybeSingle();
@@ -76,9 +76,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // storage_path menyimpan public_id: receipts/<personal|family>/<owner_id|family_id>/<transaksi>/<uuid>
+  // storage_path menyimpan public_id: receipts/<personal|family>/<owner_id|family_id>/<tahun>/<transaksi>/<uuid>
   let publicId: string;
-  try { publicId = (await uploadReceipt(uploadBytes, receiptScope, tx.id)).public_id; }
+  try { publicId = (await uploadReceipt(uploadBytes, receiptScope, tx.date.slice(0, 4), tx.id)).public_id; }
   catch (err) { log("error", "attachments.upload", { error: String(err) }); return done(req, "Gagal mengunggah ke penyimpanan nota."); }
   const ins = await sb.from("attachments").insert({ family_id: tx.family_id, transaction_id: tx.id, storage_path: publicId, mime_type: uploadMime, size_bytes: uploadBytes.length, created_by: user.id });
   if (ins.error) { await deleteReceipt(publicId).catch(() => false); return done(req, "Gagal menyimpan metadata."); }

@@ -13,6 +13,7 @@ import { showToast } from "@/lib/toast";
 export type BudgetView = { id: string; name: string; amount: number; used: number; topup: number; start: string; end: string; month: number; year: number; wallet_ids: string[]; category_ids: string[]; tx_ids: string[] };
 export type BudgetTx = TxRowData & { budget_id: string | null };
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+function shiftMonth(year: number, month: number, delta: number) { const d = new Date(Date.UTC(year, month - 1 + delta, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; }
 
 function BudgetModal({ initial, wallets, cats, today, onClose }: { initial: BudgetView | null; wallets: PickOpt[]; cats: PickOpt[]; today: string; onClose: () => void }) {
   const [y0, m0] = today.split("-").map(Number);
@@ -90,8 +91,8 @@ export function BudgetManager({ budgets, transactions, walletNames, catNames, wa
           {canEdit && <button type="button" onClick={() => setModal({ b: null })}><Icon n="plus" /> Budget</button>}</div></div>
       {!history && <section className="budget-month-summary" aria-label="Ringkasan pemasukan dan budget bulan ini">
         <div className="budget-month-summary-head">
-          <div><h2>Ringkasan Bulan Ini</h2><small className="muted">{MONTHS[monthlySummary.month - 1]} {monthlySummary.year} · Pemasukan dibandingkan dengan seluruh alokasi budget</small></div>
-          <span className="budget-count">{monthlySummary.budgetCount} budget</span>
+          <div><h2>Ringkasan Bulanan</h2><small className="muted">{MONTHS[monthlySummary.month - 1]} {monthlySummary.year} · Pemasukan dibandingkan dengan seluruh alokasi budget</small></div>
+          <div className="toolbar"><Link className="btn ghost" aria-label="Bulan sebelumnya" href={`/budget?month=${shiftMonth(monthlySummary.year, monthlySummary.month, -1)}`}>‹</Link><span className="budget-count">{monthlySummary.budgetCount} budget</span><Link className="btn ghost" aria-label="Bulan berikutnya" href={`/budget?month=${shiftMonth(monthlySummary.year, monthlySummary.month, 1)}`}>›</Link></div>
         </div>
         <div className="budget-summary-grid">
           <div className="budget-summary-item" data-kind="income"><small>Total pemasukan</small><b>{rupiah(monthlySummary.income)}</b></div>

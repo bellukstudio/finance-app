@@ -2,13 +2,14 @@ import { getCtx, canManage } from "@/lib/context";
 import { todayJakarta } from "@/lib/period";
 import { BudgetManager, type BudgetTx, type BudgetView } from "@/components/budget-manager";
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ history?: string }> }) {
-  const { history } = await searchParams;
+export default async function Page({ searchParams }: { searchParams: Promise<{ history?: string; month?: string }> }) {
+  const { history, month: requestedMonth } = await searchParams;
   const { sb, role, familyId } = await getCtx();
   const today = todayJakarta();
-  const year = Number(today.slice(0, 4));
-  const month = Number(today.slice(5, 7));
-  const monthStart = `${today.slice(0, 7)}-01`;
+  const selectedMonth = requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : today.slice(0, 7);
+  const year = Number(selectedMonth.slice(0, 4));
+  const month = Number(selectedMonth.slice(5, 7));
+  const monthStart = `${selectedMonth}-01`;
   const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
   const [{ data: bs }, { data: usage }, { data: bw }, { data: bc }, { data: ws }, { data: cats }, { data: allWs }, { data: allCats }, { data: monthSummary }] = await Promise.all([
     sb.from("budgets").select("id,name,scope,category_id,wallet_id,start_date,end_date,amount").eq("family_id", familyId).is("deleted_at", null).order("start_date", { ascending: false }).order("created_at"),
@@ -22,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ h
   const u = new Map((usage ?? []).map((x) => [x.budget_id, x]));
   const group = (rows: Record<string, string>[] | null, key: "wallet_id" | "category_id") => { const m = new Map<string, string[]>(); (rows ?? []).forEach((r) => { const b = r.budget_id, v = r[key]; if (b && v) m.set(b, [...(m.get(b) ?? []), v]); }); return m; };
   const wm = group(bw, "wallet_id"), cm = group(bc, "category_id");
-  const list: BudgetView[] = (bs ?? []).filter((b) => (history ? b.end_date < today : b.end_date >= today)).map((b) => {
+  const list: BudgetView[] = (bs ?? []).filter((b) => (history ? b.end_date < today : b.start_date <= monthEnd && b.end_date >= monthStart)).map((b) => {
     const x = u.get(b.id), start = b.start_date, [y, m] = start.split("-").map(Number);
     return { id: b.id, name: b.name || (b.category_id && cn.get(b.category_id)) || (b.wallet_id && wn.get(b.wallet_id)) || "Budget", amount: Number(b.amount), used: Number(x?.used ?? 0), topup: Number(x?.topup ?? 0), start, end: b.end_date, month: m, year: y,
       tx_ids: [], wallet_ids: wm.get(b.id) ?? [], category_ids: cm.get(b.id) ?? [],
