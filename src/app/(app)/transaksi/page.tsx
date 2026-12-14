@@ -38,14 +38,18 @@ const SHORT = ["JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "O
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { sb, user, role, familyId } = await getCtx();
-  const pg = Math.max(1, Number(sp.page) || 1);\n  const today = todayJakarta();\n  const selectedMonth = sp.month && /^\\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : today.slice(0, 7);\n  const [monthYear, monthNumber] = selectedMonth.split("-").map(Number);\n  const monthStart = `${selectedMonth}-01`;\n  const monthEnd = new Date(Date.UTC(monthYear, monthNumber, 0)).toISOString().slice(0, 10);
+  const pg = Math.max(1, Number(sp.page) || 1);
+  const today = todayJakarta();
+  const selectedMonth = sp.month && /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : today.slice(0, 7);
+  const [monthYear, monthNumber] = selectedMonth.split("-").map(Number);
+  const monthStart = `${selectedMonth}-01`;
+  const monthEnd = new Date(Date.UTC(monthYear, monthNumber, 0)).toISOString().slice(0, 10);
   let q = sb.from("transactions").select("id,date,type,amount,description,note,wallet_id,to_wallet_id,category_id,budget_id,created_by", { count: "exact" }).eq("family_id", familyId).is("deleted_at", null)
     .order("date", { ascending: false }).order("created_at", { ascending: false }).range((pg - 1) * PAGE, pg * PAGE - 1);
   if (sp.q) q = q.ilike("description", `%${sp.q.replace(/[%_]/g, "")}%`);
   if (sp.wallet) q = q.eq("wallet_id", sp.wallet);
   if (sp.type) q = q.eq("type", sp.type);
-  if (sp.from) q = q.gte("date", sp.from);
-  if (sp.to) q = q.lte("date", sp.to);
+  q = q.gte("date", sp.from || monthStart).lte("date", sp.to || monthEnd);
   const [{ data: txs, count }, { data: wallets }, { data: cats }, { data: bs }, { data: bw }, { data: bc }] = await Promise.all([q,
     sb.from("wallets").select("id,name,is_active").eq("family_id", familyId).is("deleted_at", null), sb.from("categories").select("id,name,type,is_active").eq("family_id", familyId).is("deleted_at", null),
     sb.from("budgets").select("id,name,category_id,scope,wallet_id,start_date,end_date").eq("family_id", familyId).is("deleted_at", null),
