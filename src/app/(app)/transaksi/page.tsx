@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { TxRow } from "@/components/tx-row";
 import { TxAttachments } from "@/components/tx-attachments";
 import { TxEdit } from "@/components/tx-edit";
+import { todayJakarta } from "@/lib/period";
 
 const PAGE = 30;
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -30,14 +31,14 @@ async function dup(fd: FormData) {
   revalidatePath("/", "layout"); if (error) back("/transaksi", pgMessage(error)); backSuccess("/transaksi", "Transaksi berhasil diduplikasi.");
 }
 
-type SP = { e?: string; q?: string; wallet?: string; type?: string; from?: string; to?: string; page?: string };
+type SP = { e?: string; q?: string; wallet?: string; type?: string; from?: string; to?: string; page?: string; month?: string };
 const DAY = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"], MON = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const SHORT = ["JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"];
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const { sb, user, role, familyId } = await getCtx();
-  const pg = Math.max(1, Number(sp.page) || 1);
+  const pg = Math.max(1, Number(sp.page) || 1);\n  const today = todayJakarta();\n  const selectedMonth = sp.month && /^\\d{4}-(0[1-9]|1[0-2])$/.test(sp.month) ? sp.month : today.slice(0, 7);\n  const [monthYear, monthNumber] = selectedMonth.split("-").map(Number);\n  const monthStart = `${selectedMonth}-01`;\n  const monthEnd = new Date(Date.UTC(monthYear, monthNumber, 0)).toISOString().slice(0, 10);
   let q = sb.from("transactions").select("id,date,type,amount,description,note,wallet_id,to_wallet_id,category_id,budget_id,created_by", { count: "exact" }).eq("family_id", familyId).is("deleted_at", null)
     .order("date", { ascending: false }).order("created_at", { ascending: false }).range((pg - 1) * PAGE, pg * PAGE - 1);
   if (sp.q) q = q.ilike("description", `%${sp.q.replace(/[%_]/g, "")}%`);
@@ -59,15 +60,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const maps = { wallets: new Map(wallets?.map(w => [w.id, w.name])), cats: cn, budgets: new Map((bs ?? []).map(b => [b.id, b.name || (b.category_id && cn.get(b.category_id)) || "Budget"])) };
   const { data: atts } = txs?.length ? await sb.from("attachments").select("id,transaction_id,mime_type,size_bytes").in("transaction_id", txs.map(t => t.id)).is("deleted_at", null) : { data: [] as { id: string; transaction_id: string; mime_type: string; size_bytes?: number }[] };
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE));
-  const link = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "e" && k !== "page")) as Record<string, string>, page: String(p) })}`;
+  const link = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "e" && k !== "page")) as Record<string, string>, page: String(p) })}`;\n  const monthLink = (delta: number) => { const d = new Date(Date.UTC(monthYear, monthNumber - 1 + delta, 1)); const params = new URLSearchParams(Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && !["e", "page", "from", "to", "month"].includes(k))) as Record<string, string>); params.set("month", `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`); return `/transaksi?${params.toString()}`; };
   const groups = new Map<string, NonNullable<typeof txs>>();
   (txs ?? []).forEach(t => groups.set(t.date, [...(groups.get(t.date) ?? []), t]));
   return (<main>
-    <div className="ph"><div><h1>Transaksi</h1><small className="muted">{count ?? 0} transaksi</small></div>
+    <div className="ph"><div><h1>Transaksi</h1><small className="muted">{MON[monthNumber - 1]} {monthYear} · {count ?? 0} transaksi</small><div className="toolbar" style={{ marginTop: 8 }}><Link className="btn ghost" href={monthLink(-1)}>‹ Bulan sebelumnya</Link><Link className="btn ghost" href={monthLink(1)}>Bulan berikutnya ›</Link></div></div>
       <div className="toolbar"><a className="btn ghost" href="/api/export?format=csv">CSV</a><a className="btn ghost" href="/api/export?format=xlsx">Excel</a><a className="btn ghost" href="/api/export?format=pdf">PDF</a>
         {canWrite(role) && <button type="button" data-open-tx><Icon n="plus" /> Transaksi</button>}</div></div>
     {sp.e && <p role="alert">{sp.e}</p>}
-    <Form action="/transaksi" className="filters"><input name="q" placeholder="Cari deskripsi" defaultValue={sp.q} />
+    <Form action="/transaksi" className="filters"><input type="hidden" name="month" value={selectedMonth} /><input name="q" placeholder="Cari deskripsi" defaultValue={sp.q} />
       <select name="type" defaultValue={sp.type}><option value="">Semua jenis</option><option value="income">Pemasukan</option><option value="expense">Pengeluaran</option><option value="transfer">Transfer</option></select>
       <select name="wallet" defaultValue={sp.wallet}><option value="">Semua dompet</option>{wallets?.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
       <input type="date" name="from" defaultValue={sp.from} aria-label="Dari tanggal" /><input type="date" name="to" defaultValue={sp.to} aria-label="Sampai tanggal" /><button className="ghost">Filter</button></Form>
