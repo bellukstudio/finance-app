@@ -106,7 +106,11 @@ export async function GET(req: NextRequest) {
     let y = 84;
     rows.forEach((row, index) => {
       const values = row.map((value, i) => i === 2 ? money(Number(value)) : String(value ?? ""));
-      const heights = values.map((value, i) => doc.heightOfString(value, { width: (columns[i]?.width ?? 52) - 8, font: "Helvetica", fontSize: 7, lineGap: 1 }));
+      doc.font("Helvetica").fontSize(7);
+      const heights = values.map((value, i) => {
+        const column = columns[i] ?? { width: 52, align: "left" as const };
+        return doc.heightOfString(value, { width: column.width - 8, lineGap: 1 });
+      });
       const rowHeight = Math.max(20, ...heights.map(h => h + 8));
       if (y + rowHeight > doc.page.height - 30) {
         doc.addPage();
@@ -116,7 +120,8 @@ export async function GET(req: NextRequest) {
       if (index % 2 === 1) doc.rect(left, y, tableWidth, rowHeight).fill("#f7f9fc");
       let x = left;
       values.forEach((value, i) => {
-        doc.fillColor("#1f2937").font("Helvetica").fontSize(7).text(value, x + 4, y + 4, { width: columns[i].width - 8, height: rowHeight - 6, align: columns[i].align, ellipsis: true });
+        const column = columns[i] ?? { width: 52, align: "left" as const };
+        doc.fillColor("#1f2937").font("Helvetica").fontSize(7).text(value, x + 4, y + 4, { width: column.width - 8, height: rowHeight - 6, align: column.align, ellipsis: true });
         x += columns[i].width;
       });
       doc.moveTo(left, y + rowHeight).lineTo(left + tableWidth, y + rowHeight).strokeColor("#e2e8f0").lineWidth(0.4).stroke();
