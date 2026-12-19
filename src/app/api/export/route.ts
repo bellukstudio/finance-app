@@ -127,6 +127,6 @@ export async function GET(req: NextRequest) {
     return new NextResponse(Buffer.concat(chunks), { headers: { ...H, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${name}.pdf"` } });
   }
 
-  const csv = "\\uFEFF" + [csvRow(head), ...rows.map(csvRow)].join("\\r\\n");
+  const csv = "\uFEFF" + [csvRow(head), ...rows.map(csvRow)].join("\r\n");
   return new NextResponse(csv, { headers: { ...H, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"` } });
 }
