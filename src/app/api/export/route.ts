@@ -122,7 +122,7 @@ export async function GET(req: NextRequest) {
       values.forEach((value, i) => {
         const column = columns[i] ?? { width: 52, align: "left" as const };
         doc.fillColor("#1f2937").font("Helvetica").fontSize(7).text(value, x + 4, y + 4, { width: column.width - 8, height: rowHeight - 6, align: column.align, ellipsis: true });
-        x += columns[i].width;
+        x += column.width;
       });
       doc.moveTo(left, y + rowHeight).lineTo(left + tableWidth, y + rowHeight).strokeColor("#e2e8f0").lineWidth(0.4).stroke();
       y += rowHeight;
