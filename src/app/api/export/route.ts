@@ -22,8 +22,8 @@ export async function GET(req: NextRequest) {
   const fmt = ["csv", "xlsx", "pdf"].includes(requestedFormat) ? requestedFormat : "csv";
   const from = sp.get("from"), to = sp.get("to");
   let q = sb.from("transactions").select("date,type,amount,description,note,wallet_id,category_id").eq("family_id", familyId).is("deleted_at", null).order("date", { ascending: false }).limit(LIMIT);
-  if (from && /^\\d{4}-\\d{2}-\\d{2}$/.test(from)) q = q.gte("date", from);
-  if (to && /^\\d{4}-\\d{2}-\\d{2}$/.test(to)) q = q.lte("date", to);
+  if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) q = q.gte("date", from);
+  if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) q = q.lte("date", to);
   const [{ data: txs, error }, { data: ws }, { data: cs }] = await Promise.all([
     q,
     sb.from("wallets").select("id,name").eq("family_id", familyId),
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
       { header: head[5], key: "description", width: 38 },
       { header: head[6], key: "note", width: 38 },
     ];
-    const tableRows = rows.map(r => r.map((v, i) => typeof v === "string" && /^[=+@\\-\\t\\r]/.test(v) ? "'" + v : v));
+    const tableRows = rows.map(r => r.map((v, i) => typeof v === "string" && /^[=+@\-\t\r]/.test(v) ? "'" + v : v));
     sh.addTable({ name: "Transactions", ref: "A1", headerRow: true, style: { theme: "TableStyleMedium2", showRowStripes: true }, columns: head.map(name => ({ name, filterButton: true })), rows: tableRows });
     sh.getRow(1).height = 24;
     sh.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -127,6 +127,6 @@ export async function GET(req: NextRequest) {
     return new NextResponse(Buffer.concat(chunks), { headers: { ...H, "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${name}.pdf"` } });
   }
 
-  const csv = "\\uFEFF" + [csvRow(head), ...rows.map(csvRow)].join("\\r\\n");
+  const csv = "\uFEFF" + [csvRow(head), ...rows.map(csvRow)].join("\r\n");
   return new NextResponse(csv, { headers: { ...H, "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${name}.csv"` } });
 }
