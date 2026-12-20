@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const requestedFormat = sp.get("format") ?? "csv";
   const fmt = ["csv", "xlsx", "pdf"].includes(requestedFormat) ? requestedFormat : "csv";
   const from = sp.get("from"), to = sp.get("to");
-  let q = sb.from("transactions").select("date,type,amount,description,note,wallet_id,category_id").eq("family_id", familyId).is("deleted_at", null).order("date", { ascending: false }).limit(LIMIT);
+  let q = sb.from("transactions").select("date,type,amount,description,wallet_id,category_id").eq("family_id", familyId).is("deleted_at", null).order("date", { ascending: false }).limit(LIMIT);
   if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) q = q.gte("date", from);
   if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) q = q.lte("date", to);
   const [{ data: txs, error }, { data: ws }, { data: cs }] = await Promise.all([
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
 
   const wn = new Map(ws?.map(w => [w.id, w.name]));
   const cn = new Map(cs?.map(c => [c.id, c.name]));
-  const head = ["Tanggal", "Jenis", "Nominal (Rp)", "Dompet", "Kategori", "Deskripsi", "Catatan"];
+  const head = ["Tanggal", "Jenis", "Nominal (Rp)", "Dompet", "Kategori", "Catatan"];
   const rows = (txs ?? []).map(t => [
     ddmmyyyy(t.date),
     typeLabel(t.type),
@@ -41,7 +41,6 @@ export async function GET(req: NextRequest) {
     wn.get(t.wallet_id) ?? "",
     cn.get(t.category_id ?? "") ?? "",
     t.description ?? "",
-    t.note ?? "",
   ]);
   const name = `transaksi${ledger === "personal" ? "-pribadi" : ""}-${new Date().toISOString().slice(0, 10)}`;
 
@@ -57,7 +56,6 @@ export async function GET(req: NextRequest) {
       { header: head[3], key: "wallet", width: 23 },
       { header: head[4], key: "category", width: 22 },
       { header: head[5], key: "description", width: 38 },
-      { header: head[6], key: "note", width: 38 },
     ];
     const tableRows = rows.map(r => r.map((v, i) => typeof v === "string" && /^[=+@\-\t\r]/.test(v) ? "'" + v : v));
     sh.addTable({ name: "Transactions", ref: "A1", headerRow: true, style: { theme: "TableStyleMedium2", showRowStripes: true }, columns: head.map(name => ({ name, filterButton: true })), rows: tableRows });
@@ -65,7 +63,7 @@ export async function GET(req: NextRequest) {
     sh.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
     sh.getColumn(3).alignment = { horizontal: "right" };
     sh.getColumn(1).alignment = { horizontal: "center" };
-    sh.autoFilter = { from: "A1", to: "G1" };
+    sh.autoFilter = { from: "A1", to: "F1" };
     sh.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
     const buf = await wb.xlsx.writeBuffer();
     return new NextResponse(buf as ArrayBuffer, { headers: { ...H, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${name}.xlsx"` } });
@@ -82,7 +80,6 @@ export async function GET(req: NextRequest) {
       { title: "Nominal (Rp)", width: 83, align: "right" as const },
       { title: "Dompet", width: 92, align: "left" as const },
       { title: "Kategori", width: 88, align: "left" as const },
-      { title: "Deskripsi", width: 170, align: "left" as const },
       { title: "Catatan", width: 170, align: "left" as const },
     ];
     const tableWidth = columns.reduce((sum, col) => sum + col.width, 0);
