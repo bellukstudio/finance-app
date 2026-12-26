@@ -10,11 +10,15 @@ import { MoneyInput } from "@/components/money-input";
 const D = z.object({ direction: z.enum(["payable","receivable"]), counterparty: z.string().trim().min(1).max(80), principal: z.coerce.number().positive(), due_date: z.string().date().optional().or(z.literal("")), notes: z.string().max(300).optional() });
 async function create(fd: FormData) {
   "use server";
-  const { sb, user, familyId, role } = await getCtx();
+  const { sb, familyId, role } = await getCtx();
   if (!canWrite(role)) return back("/utang", "Viewer tidak dapat mengubah data.");
   const p = D.safeParse(Object.fromEntries(fd)); if (!p.success) return back("/utang", "Input tidak valid.");
-  const { error } = await sb.from("debts").insert({ ...p.data, due_date: p.data.due_date || null, family_id: familyId, created_by: user.id });
-  revalidatePath("/utang"); if (error) back("/utang", pgMessage(error)); backSuccess("/utang", "Data utang/piutang berhasil disimpan.");
+  const wallet = z.string().uuid().safeParse(fd.get("wallet_id"));
+  const category = z.string().uuid().safeParse(fd.get(p.data.direction === "payable" ? "income_category" : "expense_category"));
+  if (!wallet.success || !category.success) return back("/utang", "Pilih dompet dan kategori yang sesuai.");
+  const { error } = await sb.rpc("create_debt_with_wallet", { dir: p.data.direction, party: p.data.counterparty, principal_amount: p.data.principal, due: p.data.due_date || null, memo: p.data.notes || null, wallet: wallet.data, category: category.data, tx_date: todayJakarta() });
+  revalidatePath("/utang"); revalidatePath("/transactions"); revalidatePath("/wallets"); revalidatePath("/");
+  if (error) back("/utang", pgMessage(error)); backSuccess("/utang", "Data dan transaksi dompet berhasil disimpan.");
 }
 async function update(fd: FormData) {
   "use server";
@@ -41,7 +45,19 @@ async function pay(fd: FormData) {
   const p = z.object({ did: z.string().uuid(), amt: z.coerce.number().positive(), d: z.string().date(), wid: z.string().uuid(), cid: z.string().uuid() }).safeParse(Object.fromEntries(fd));
   if (!p.success) return back("/utang", "Input pembayaran tidak valid.");
   const { error } = await sb.rpc("pay_debt", p.data);
-  revalidatePath("/utang"); if (error) back("/utang", pgMessage(error)); backSuccess("/utang", "Pembayaran berhasil dicatat.");
+  revalidatePath("/utang"); revalidatePath("/transactions"); revalidatePath("/wallets"); revalidatePath("/"); if (error) back("/utang", pgMessage(error)); backSuccess("/utang", "Pembayaran berhasil dicatat.");
+}
+
+async function remove(fd: FormData) {
+  "use server";
+  const { sb, role } = await getCtx();
+  if (!canWrite(role)) return back("/utang", "Viewer tidak dapat mengubah data.");
+  const id = z.string().uuid().safeParse(fd.get("id"));
+  if (!id.success) return back("/utang", "Data tidak valid.");
+  const { error } = await sb.rpc("delete_debt_with_transactions", { did: id.data });
+  revalidatePath("/utang"); revalidatePath("/transactions"); revalidatePath("/wallets"); revalidatePath("/");
+  if (error) back("/utang", pgMessage(error));
+  backSuccess("/utang", "Data dihapus dan transaksi terkait dibatalkan.");
 }
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
@@ -49,7 +65,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const { sb, role, familyId } = await getCtx(); const today = todayJakarta();
   const [{ data: ds }, { data: ps }, { data: ws }, { data: cats }] = await Promise.all([sb.from("debts").select("*").eq("family_id", familyId).is("deleted_at", null).order("due_date", { nullsFirst: false }),
     sb.from("debt_payments").select("debt_id,amount,paid_on").eq("family_id", familyId).is("deleted_at", null).order("paid_on", { ascending: false }),
-    sb.from("wallets").select("id,name").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null), sb.from("categories").select("id,name,type").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null)]);
+    sb.from("wallets").select("id,name,initial_balance").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null), sb.from("categories").select("id,name,type").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null)]);
   return (<main>
     <div className="head"><div><h1>Utang &amp; Piutang</h1><small>Catat pokok, jatuh tempo, dan pembayaran</small></div></div>
     {e && <p role="alert">{e}</p>}
@@ -66,6 +82,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
         <label style={{ display: "grid", gap: 6 }}>Nominal pokok (Rp)
           <MoneyInput name="principal" placeholder="0" required />
         </label>
+        <label style={{ display: "grid", gap: 6 }}>Sumber / tujuan dompet
+          <select name="wallet_id" required defaultValue=""><option value="" disabled>Pilih dompet</option>{ws?.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+        </label>
+        <label style={{ display: "grid", gap: 6 }}>Kategori saat menerima utang
+          <select name="income_category" required defaultValue=""><option value="" disabled>Pilih kategori pemasukan</option>{cats?.filter(c=>c.type==="income").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        </label>
+        <label style={{ display: "grid", gap: 6 }}>Kategori saat memberi piutang
+          <select name="expense_category" required defaultValue=""><option value="" disabled>Pilih kategori pengeluaran</option>{cats?.filter(c=>c.type==="expense").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        </label>
+        <small style={{gridColumn:"1 / -1"}}>Utang menambah saldo dompet; piutang mengurangi saldo. Gunakan kategori sesuai jenisnya. Kedua pilihan kategori disediakan karena jenis dapat diganti sebelum disimpan.</small>
         <label style={{ display: "grid", gap: 6 }}>Tanggal jatuh tempo
           <input name="due_date" type="date" />
         </label>
@@ -89,7 +115,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
           <form action={update} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: 10, paddingTop: 12 }}>
             <input type="hidden" name="id" value={d.id} />
             <label style={{ display: "grid", gap: 5 }}>Jenis
-              <select name="direction" defaultValue={d.direction} disabled={mine.length > 0}>
+              {mine.length > 0 && <input type="hidden" name="direction" value={d.direction} />}<select name="direction" defaultValue={d.direction} disabled={mine.length > 0}>
                 <option value="payable">Utang — saya berutang</option><option value="receivable">Piutang — orang berutang</option>
               </select>
             </label>
@@ -109,6 +135,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
             <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "flex-end" }}><button className="sm" type="submit">Simpan perubahan</button></div>
           </form>
         </details>}
+        {canWrite(role) && <details className="more"><summary>Hapus data</summary><p>Data dan seluruh transaksi dompet terkait akan dibatalkan. Saldo akan menyesuaikan otomatis.</p><form action={remove}><input type="hidden" name="id" value={d.id}/><button className="sm" type="submit">Konfirmasi hapus</button></form></details>}
         <details className="more"><summary>Riwayat ({mine.length})</summary><ul className="list">{mine.map((p, i) => <li key={i}><span>{tanggal(p.paid_on)}</span><b>{rupiah(Number(p.amount))}</b></li>)}</ul></details></article>; })}</div>}
   </main>);
 }
