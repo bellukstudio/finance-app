@@ -14,10 +14,10 @@ async function create(fd: FormData) {
   if (!canWrite(role)) return back("/utang", "Viewer tidak dapat mengubah data.");
   const p = D.safeParse(Object.fromEntries(fd)); if (!p.success) return back("/utang", "Input tidak valid.");
   const wallet = z.string().uuid().safeParse(fd.get("wallet_id"));
-  const category = z.string().uuid().safeParse(fd.get(p.data.direction === "payable" ? "income_category" : "expense_category"));
+  const category = z.string().uuid().safeParse(fd.get("category_id"));
   if (!wallet.success || !category.success) return back("/utang", "Pilih dompet dan kategori yang sesuai.");
   const { error } = await sb.rpc("create_debt_with_wallet", { dir: p.data.direction, party: p.data.counterparty, principal_amount: p.data.principal, due: p.data.due_date || null, memo: p.data.notes || null, wallet: wallet.data, category: category.data, tx_date: todayJakarta() });
-  revalidatePath("/utang"); revalidatePath("/transactions"); revalidatePath("/wallets"); revalidatePath("/");
+  revalidatePath("/utang"); revalidatePath("/transaksi"); revalidatePath("/dompet"); revalidatePath("/");
   if (error) back("/utang", pgMessage(error)); backSuccess("/utang", "Data dan transaksi dompet berhasil disimpan.");
 }
 async function update(fd: FormData) {
@@ -65,7 +65,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const { sb, role, familyId } = await getCtx(); const today = todayJakarta();
   const [{ data: ds }, { data: ps }, { data: ws }, { data: cats }] = await Promise.all([sb.from("debts").select("*").eq("family_id", familyId).is("deleted_at", null).order("due_date", { nullsFirst: false }),
     sb.from("debt_payments").select("debt_id,amount,paid_on").eq("family_id", familyId).is("deleted_at", null).order("paid_on", { ascending: false }),
-    sb.from("wallets").select("id,name,initial_balance").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null), sb.from("categories").select("id,name,type").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null)]);
+    sb.from("wallets").select("id,name").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null), sb.from("categories").select("id,name,type").eq("family_id", familyId).eq("is_active", true).is("deleted_at", null)]);
   return (<main>
     <div className="head"><div><h1>Utang &amp; Piutang</h1><small>Catat pokok, jatuh tempo, dan pembayaran</small></div></div>
     {e && <p role="alert">{e}</p>}
@@ -85,13 +85,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
         <label style={{ display: "grid", gap: 6 }}>Sumber / tujuan dompet
           <select name="wallet_id" required defaultValue=""><option value="" disabled>Pilih dompet</option>{ws?.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
         </label>
-        <label style={{ display: "grid", gap: 6 }}>Kategori saat menerima utang
-          <select name="income_category" required defaultValue=""><option value="" disabled>Pilih kategori pemasukan</option>{cats?.filter(c=>c.type==="income").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <label style={{ display: "grid", gap: 6 }}>Kategori transaksi awal
+          <select name="category_id" required defaultValue=""><option value="" disabled>Pilih kategori sesuai jenis</option><optgroup label="Utang: pemasukan">{cats?.filter(c=>c.type==="income").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</optgroup><optgroup label="Piutang: pengeluaran">{cats?.filter(c=>c.type==="expense").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</optgroup></select>
         </label>
-        <label style={{ display: "grid", gap: 6 }}>Kategori saat memberi piutang
-          <select name="expense_category" required defaultValue=""><option value="" disabled>Pilih kategori pengeluaran</option>{cats?.filter(c=>c.type==="expense").map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        </label>
-        <small style={{gridColumn:"1 / -1"}}>Utang menambah saldo dompet; piutang mengurangi saldo. Gunakan kategori sesuai jenisnya. Kedua pilihan kategori disediakan karena jenis dapat diganti sebelum disimpan.</small>
+        <small style={{gridColumn:"1 / -1"}}>Utang menambah saldo dompet; piutang mengurangi saldo. Pilih kategori yang sesuai jenis transaksi.</small>
         <label style={{ display: "grid", gap: 6 }}>Tanggal jatuh tempo
           <input name="due_date" type="date" />
         </label>
